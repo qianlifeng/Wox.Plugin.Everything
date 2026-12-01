@@ -1,10 +1,62 @@
 import koffi from "koffi"
 import path from "path"
 import { EverythingUnavailableError } from "./search"
-import { EverythingSearchResult } from "./types"
+import { DEFAULT_ENABLE_RUN_COUNT, DEFAULT_FOLDER_ORDER, DEFAULT_HIDE_RESULT_OMISSIONS, DEFAULT_SORT_ORDER, EverythingSearchOptions, EverythingSearchResult, EverythingSortOrder } from "./types"
 
+const EVERYTHING3_PROPERTY_ID_NAME = 0
+const EVERYTHING3_PROPERTY_ID_PATH = 1
+const EVERYTHING3_PROPERTY_ID_SIZE = 2
+const EVERYTHING3_PROPERTY_ID_EXTENSION = 3
+const EVERYTHING3_PROPERTY_ID_TYPE = 4
+const EVERYTHING3_PROPERTY_ID_DATE_MODIFIED = 5
+const EVERYTHING3_PROPERTY_ID_DATE_CREATED = 6
+const EVERYTHING3_PROPERTY_ID_DATE_ACCESSED = 7
+const EVERYTHING3_PROPERTY_ID_ATTRIBUTES = 8
+const EVERYTHING3_PROPERTY_ID_DATE_RECENTLY_CHANGED = 9
+const EVERYTHING3_PROPERTY_ID_RUN_COUNT = 10
+const EVERYTHING3_PROPERTY_ID_DATE_RUN = 11
+const EVERYTHING3_PROPERTY_ID_FILE_LIST_NAME = 12
 const EVERYTHING3_PROPERTY_ID_PATH_AND_NAME = 240
+
+const EVERYTHING3_SEARCH_FOLDERS_FIRST_ASCENDING = 0
+const EVERYTHING3_SEARCH_FOLDERS_FIRST_ALWAYS = 1
+const EVERYTHING3_SEARCH_FOLDERS_FIRST_NEVER = 2
+
 const MAX_PATH_CHARS = 32768
+
+interface Sdk3SortSpec {
+  propertyId: number
+  ascending: boolean
+}
+
+const EVERYTHING3_SORT_MAP: Record<EverythingSortOrder, Sdk3SortSpec> = {
+  name_asc: { propertyId: EVERYTHING3_PROPERTY_ID_NAME, ascending: true },
+  name_desc: { propertyId: EVERYTHING3_PROPERTY_ID_NAME, ascending: false },
+  path_asc: { propertyId: EVERYTHING3_PROPERTY_ID_PATH, ascending: true },
+  path_desc: { propertyId: EVERYTHING3_PROPERTY_ID_PATH, ascending: false },
+  size_asc: { propertyId: EVERYTHING3_PROPERTY_ID_SIZE, ascending: true },
+  size_desc: { propertyId: EVERYTHING3_PROPERTY_ID_SIZE, ascending: false },
+  extension_asc: { propertyId: EVERYTHING3_PROPERTY_ID_EXTENSION, ascending: true },
+  extension_desc: { propertyId: EVERYTHING3_PROPERTY_ID_EXTENSION, ascending: false },
+  type_name_asc: { propertyId: EVERYTHING3_PROPERTY_ID_TYPE, ascending: true },
+  type_name_desc: { propertyId: EVERYTHING3_PROPERTY_ID_TYPE, ascending: false },
+  date_created_asc: { propertyId: EVERYTHING3_PROPERTY_ID_DATE_CREATED, ascending: true },
+  date_created_desc: { propertyId: EVERYTHING3_PROPERTY_ID_DATE_CREATED, ascending: false },
+  date_modified_asc: { propertyId: EVERYTHING3_PROPERTY_ID_DATE_MODIFIED, ascending: true },
+  date_modified_desc: { propertyId: EVERYTHING3_PROPERTY_ID_DATE_MODIFIED, ascending: false },
+  attributes_asc: { propertyId: EVERYTHING3_PROPERTY_ID_ATTRIBUTES, ascending: true },
+  attributes_desc: { propertyId: EVERYTHING3_PROPERTY_ID_ATTRIBUTES, ascending: false },
+  file_list_filename_asc: { propertyId: EVERYTHING3_PROPERTY_ID_FILE_LIST_NAME, ascending: true },
+  file_list_filename_desc: { propertyId: EVERYTHING3_PROPERTY_ID_FILE_LIST_NAME, ascending: false },
+  run_count_asc: { propertyId: EVERYTHING3_PROPERTY_ID_RUN_COUNT, ascending: true },
+  run_count_desc: { propertyId: EVERYTHING3_PROPERTY_ID_RUN_COUNT, ascending: false },
+  date_recently_changed_asc: { propertyId: EVERYTHING3_PROPERTY_ID_DATE_RECENTLY_CHANGED, ascending: true },
+  date_recently_changed_desc: { propertyId: EVERYTHING3_PROPERTY_ID_DATE_RECENTLY_CHANGED, ascending: false },
+  date_accessed_asc: { propertyId: EVERYTHING3_PROPERTY_ID_DATE_ACCESSED, ascending: true },
+  date_accessed_desc: { propertyId: EVERYTHING3_PROPERTY_ID_DATE_ACCESSED, ascending: false },
+  date_run_asc: { propertyId: EVERYTHING3_PROPERTY_ID_DATE_RUN, ascending: true },
+  date_run_desc: { propertyId: EVERYTHING3_PROPERTY_ID_DATE_RUN, ascending: false }
+}
 
 interface Everything3Bindings {
   connect: (instanceName: string | null) => unknown
@@ -14,14 +66,20 @@ interface Everything3Bindings {
   setSearchMatchCase: (searchState: unknown, enabled: number) => void
   setSearchMatchWholeWords: (searchState: unknown, enabled: number) => void
   setSearchMatchPath: (searchState: unknown, enabled: number) => void
+  setSearchHideResultOmissions: (searchState: unknown, hide: number) => number
   setSearchText: (searchState: unknown, text: string) => void
   setSearchViewportCount: (searchState: unknown, count: number) => void
+  addSearchSort: (searchState: unknown, propertyId: number, ascending: number) => number
+  setSearchFoldersFirst: (searchState: unknown, foldersFirstType: number) => number
+  setSearchSortMix: (searchState: unknown, mix: number) => number
   addSearchPropertyRequest: (searchState: unknown, propertyId: number) => void
   search: (client: unknown, searchState: unknown) => unknown
   destroyResultList: (resultList: unknown) => void
   getResultListViewportCount: (resultList: unknown) => number
   isFolderResult: (resultList: unknown, index: number) => boolean
   getResultFullPathName: (resultList: unknown, index: number, output: [string], outputLength: number) => number
+  getResultRunCount: (resultList: unknown, index: number) => number
+  incRunCountFromFilename: (client: unknown, filename: string) => number
 }
 
 interface Everything3Module {
@@ -78,14 +136,20 @@ function getBindings(dllPath: string): Everything3Bindings {
       setSearchMatchCase: library.func("void __stdcall Everything3_SetSearchMatchCase(void *searchState, int enabled)"),
       setSearchMatchWholeWords: library.func("void __stdcall Everything3_SetSearchMatchWholeWords(void *searchState, int enabled)"),
       setSearchMatchPath: library.func("void __stdcall Everything3_SetSearchMatchPath(void *searchState, int enabled)"),
+      setSearchHideResultOmissions: library.func("int __stdcall Everything3_SetSearchHideResultOmissions(void *searchState, int hide)"),
       setSearchText: library.func("void __stdcall Everything3_SetSearchTextW(void *searchState, const char16_t *text)"),
       setSearchViewportCount: library.func("void __stdcall Everything3_SetSearchViewportCount(void *searchState, int count)"),
+      addSearchSort: library.func("int __stdcall Everything3_AddSearchSort(void *searchState, uint32_t propertyId, int ascending)"),
+      setSearchFoldersFirst: library.func("int __stdcall Everything3_SetSearchFoldersFirst(void *searchState, uint32_t foldersFirstType)"),
+      setSearchSortMix: library.func("int __stdcall Everything3_SetSearchSortMix(void *searchState, int mix)"),
       addSearchPropertyRequest: library.func("void __stdcall Everything3_AddSearchPropertyRequest(void *searchState, int propertyId)"),
       search: library.func("void * __stdcall Everything3_Search(void *client, void *searchState)"),
       destroyResultList: library.func("void __stdcall Everything3_DestroyResultList(void *resultList)"),
       getResultListViewportCount: library.func("int __stdcall Everything3_GetResultListViewportCount(void *resultList)"),
       isFolderResult: library.func("bool __stdcall Everything3_IsFolderResult(void *resultList, int index)"),
-      getResultFullPathName: library.func("int __stdcall Everything3_GetResultFullPathNameW(void *resultList, int index, _Out_ char16_t *output, int outputLength)")
+      getResultFullPathName: library.func("int __stdcall Everything3_GetResultFullPathNameW(void *resultList, int index, _Out_ char16_t *output, int outputLength)"),
+      getResultRunCount: library.func("uint32_t __stdcall Everything3_GetResultRunCount(void *resultList, int index)"),
+      incRunCountFromFilename: library.func("uint32_t __stdcall Everything3_IncRunCountFromFilenameW(void *client, const char16_t *filename)")
     }
     sdk3BindingsCache.set(dllPath, { bindings, library })
     return bindings
@@ -117,9 +181,14 @@ export async function probeSdk3(nativeDirectory: string): Promise<boolean> {
   }
 }
 
-export async function searchWithSdk3(nativeDirectory: string, search: string, limit: number): Promise<EverythingSearchResult[]> {
+export async function searchWithSdk3(nativeDirectory: string, search: string, limit: number, options?: EverythingSearchOptions): Promise<EverythingSearchResult[]> {
   const dllPath = path.join(nativeDirectory, "Everything3_x64.dll")
   const bindings = getBindings(dllPath)
+  const sortOrder = options?.sortOrder ?? DEFAULT_SORT_ORDER
+  const folderOrder = options?.folderOrder ?? DEFAULT_FOLDER_ORDER
+  const enableRunCount = options?.enableRunCount ?? DEFAULT_ENABLE_RUN_COUNT
+  const hideResultOmissions = options?.hideResultOmissions ?? DEFAULT_HIDE_RESULT_OMISSIONS
+  const includeRunCount = enableRunCount || sortOrder === "run_count_asc" || sortOrder === "run_count_desc"
 
   let client = getCachedSdk3Client(dllPath, bindings)
   if (isNullPointer(client)) {
@@ -136,11 +205,32 @@ export async function searchWithSdk3(nativeDirectory: string, search: string, li
     bindings.setSearchMatchCase(searchState, 0)
     bindings.setSearchMatchWholeWords(searchState, 0)
     bindings.setSearchMatchPath(searchState, 0)
+    bindings.setSearchHideResultOmissions(searchState, hideResultOmissions ? 1 : 0)
     bindings.setSearchText(searchState, search)
     if (limit > 0) {
       bindings.setSearchViewportCount(searchState, limit)
     }
+
+    const sdk3Sort = EVERYTHING3_SORT_MAP[sortOrder] ?? EVERYTHING3_SORT_MAP[DEFAULT_SORT_ORDER]
+    bindings.addSearchSort(searchState, sdk3Sort.propertyId, sdk3Sort.ascending ? 1 : 0)
+
+    if (folderOrder === "folders_first") {
+      bindings.setSearchSortMix(searchState, 0)
+      bindings.setSearchFoldersFirst(searchState, EVERYTHING3_SEARCH_FOLDERS_FIRST_ALWAYS)
+    } else if (folderOrder === "files_first") {
+      bindings.setSearchSortMix(searchState, 0)
+      bindings.setSearchFoldersFirst(searchState, EVERYTHING3_SEARCH_FOLDERS_FIRST_NEVER)
+    } else if (folderOrder === "mix") {
+      bindings.setSearchSortMix(searchState, 1)
+    } else {
+      bindings.setSearchSortMix(searchState, 0)
+      bindings.setSearchFoldersFirst(searchState, EVERYTHING3_SEARCH_FOLDERS_FIRST_ASCENDING)
+    }
+
     bindings.addSearchPropertyRequest(searchState, EVERYTHING3_PROPERTY_ID_PATH_AND_NAME)
+    if (includeRunCount) {
+      bindings.addSearchPropertyRequest(searchState, EVERYTHING3_PROPERTY_ID_RUN_COUNT)
+    }
 
     const resultList = bindings.search(client, searchState)
     let finalResultList = resultList
@@ -169,10 +259,15 @@ export async function searchWithSdk3(nativeDirectory: string, search: string, li
           continue
         }
 
-        results.push({
+        const entry: EverythingSearchResult = {
           path: filePath,
           isDirectory: bindings.isFolderResult(finalResultList, index)
-        })
+        }
+        if (includeRunCount) {
+          entry.runCount = bindings.getResultRunCount(finalResultList, index)
+        }
+
+        results.push(entry)
       }
 
       return results
@@ -182,4 +277,16 @@ export async function searchWithSdk3(nativeDirectory: string, search: string, li
   } finally {
     bindings.destroySearchState(searchState)
   }
+}
+
+export async function incrementRunCountWithSdk3(nativeDirectory: string, targetPath: string): Promise<void> {
+  const dllPath = path.join(nativeDirectory, "Everything3_x64.dll")
+  const bindings = getBindings(dllPath)
+
+  const client = getCachedSdk3Client(dllPath, bindings)
+  if (isNullPointer(client)) {
+    throw new EverythingUnavailableError(`Everything 1.5 connection failed via ${dllPath}`)
+  }
+
+  bindings.incRunCountFromFilename(client, targetPath)
 }

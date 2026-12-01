@@ -1,7 +1,7 @@
 import { spawn } from "child_process"
 import { EventEmitter } from "events"
 import fs from "fs/promises"
-import { openContainingFolder, openPath } from "../open"
+import { openContainingFolder, openPath, openWith } from "../open"
 
 jest.mock("child_process", () => ({
   spawn: jest.fn()
@@ -39,16 +39,17 @@ describe("open helpers", () => {
     setPlatform(originalPlatform)
   })
 
-  test("opens a path through Windows shell association", async () => {
+  test("opens a path through Windows Explorer", async () => {
     const child = createSpawnedProcess()
 
     const opened = openPath("C:\\Docs\\file.txt")
     child.emit("spawn")
     await opened
 
-    expect(spawnMock).toHaveBeenCalledWith("cmd.exe", ["/C", "start", '""', '"C:\\Docs\\file.txt"'], {
+    expect(spawnMock).toHaveBeenCalledWith("explorer.exe", ['"C:\\Docs\\file.txt"'], {
       stdio: "ignore",
-      windowsHide: true,
+      detached: true,
+      windowsHide: false,
       windowsVerbatimArguments: true
     })
     expect(child.unref).toHaveBeenCalled()
@@ -63,9 +64,29 @@ describe("open helpers", () => {
     await opened
 
     expect(statMock).toHaveBeenCalledWith("C:\\Docs\\file.txt")
-    expect(spawnMock).toHaveBeenCalledWith("powershell.exe", ["-Command", 'Start-Process "explorer.exe" -ArgumentList "/select,C:\\Docs\\file.txt"'], {
+    expect(spawnMock).toHaveBeenCalledWith("explorer.exe", ['/select,"C:\\Docs\\file.txt"'], {
       stdio: "ignore",
-      windowsHide: true
+      detached: true,
+      windowsHide: false,
+      windowsVerbatimArguments: true
+    })
+    expect(child.unref).toHaveBeenCalled()
+  })
+
+  test("opens the Windows Open With dialog for a file", async () => {
+    const child = createSpawnedProcess()
+
+    const opened = openWith("C:\\Docs\\my file.txt")
+    await Promise.resolve()
+    child.emit("spawn")
+    await opened
+
+    expect(statMock).toHaveBeenCalledWith("C:\\Docs\\my file.txt")
+    expect(spawnMock).toHaveBeenCalledWith("rundll32.exe", ["shell32.dll,OpenAs_RunDLL", "C:\\Docs\\my file.txt"], {
+      stdio: "ignore",
+      detached: true,
+      windowsHide: false,
+      windowsVerbatimArguments: true
     })
     expect(child.unref).toHaveBeenCalled()
   })

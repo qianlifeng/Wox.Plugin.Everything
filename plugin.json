@@ -1,8 +1,6 @@
 {
   "Id": "6987b7b1-89da-41ef-bab3-d1ba2e3daba0",
-  "TriggerKeywords": [
-    "e"
-  ],
+  "TriggerKeywords": ["e"],
   "Name": "i18n:plugin_name",
   "Description": "i18n:plugin_description",
   "Author": "qianlifeng",
@@ -13,9 +11,7 @@
   "Entry": "index.js",
   "Icon": "relative:images/app.png",
   "Features": [],
-  "SupportedOS": [
-    "Windows"
-  ],
+  "SupportedOS": ["Windows"],
   "SettingDefinitions": [
     {
       "Type": "textbox",
@@ -43,6 +39,90 @@
           "Width": 120
         }
       }
+    },
+    {
+      "Type": "select",
+      "Value": {
+        "Key": "sort_order",
+        "Label": "i18n:sort_order",
+        "DefaultValue": "name_asc",
+        "Suffix": "",
+        "Tooltip": "i18n:sort_order_tooltip",
+        "IsMulti": false,
+        "Options": [
+          { "Label": "i18n:sort_name_asc", "Value": "name_asc" },
+          { "Label": "i18n:sort_name_desc", "Value": "name_desc" },
+          { "Label": "i18n:sort_path_asc", "Value": "path_asc" },
+          { "Label": "i18n:sort_path_desc", "Value": "path_desc" },
+          { "Label": "i18n:sort_size_asc", "Value": "size_asc" },
+          { "Label": "i18n:sort_size_desc", "Value": "size_desc" },
+          { "Label": "i18n:sort_extension_asc", "Value": "extension_asc" },
+          { "Label": "i18n:sort_extension_desc", "Value": "extension_desc" },
+          { "Label": "i18n:sort_type_name_asc", "Value": "type_name_asc" },
+          { "Label": "i18n:sort_type_name_desc", "Value": "type_name_desc" },
+          { "Label": "i18n:sort_date_created_asc", "Value": "date_created_asc" },
+          { "Label": "i18n:sort_date_created_desc", "Value": "date_created_desc" },
+          { "Label": "i18n:sort_date_modified_asc", "Value": "date_modified_asc" },
+          { "Label": "i18n:sort_date_modified_desc", "Value": "date_modified_desc" },
+          { "Label": "i18n:sort_attributes_asc", "Value": "attributes_asc" },
+          { "Label": "i18n:sort_attributes_desc", "Value": "attributes_desc" },
+          { "Label": "i18n:sort_file_list_filename_asc", "Value": "file_list_filename_asc" },
+          { "Label": "i18n:sort_file_list_filename_desc", "Value": "file_list_filename_desc" },
+          { "Label": "i18n:sort_run_count_asc", "Value": "run_count_asc" },
+          { "Label": "i18n:sort_run_count_desc", "Value": "run_count_desc" },
+          { "Label": "i18n:sort_date_recently_changed_asc", "Value": "date_recently_changed_asc" },
+          { "Label": "i18n:sort_date_recently_changed_desc", "Value": "date_recently_changed_desc" },
+          { "Label": "i18n:sort_date_accessed_asc", "Value": "date_accessed_asc" },
+          { "Label": "i18n:sort_date_accessed_desc", "Value": "date_accessed_desc" },
+          { "Label": "i18n:sort_date_run_asc", "Value": "date_run_asc" },
+          { "Label": "i18n:sort_date_run_desc", "Value": "date_run_desc" }
+        ],
+        "Validators": [],
+        "Style": {
+          "Width": 260
+        }
+      }
+    },
+    {
+      "Type": "select",
+      "Value": {
+        "Key": "folder_order",
+        "Label": "i18n:folder_order",
+        "DefaultValue": "default",
+        "Suffix": "",
+        "Tooltip": "i18n:folder_order_tooltip",
+        "IsMulti": false,
+        "Options": [
+          { "Label": "i18n:folder_order_default", "Value": "default" },
+          { "Label": "i18n:folder_order_folders_first", "Value": "folders_first" },
+          { "Label": "i18n:folder_order_files_first", "Value": "files_first" },
+          { "Label": "i18n:folder_order_mix", "Value": "mix" }
+        ],
+        "Validators": [],
+        "Style": {
+          "Width": 260
+        }
+      }
+    },
+    {
+      "Type": "checkbox",
+      "Value": {
+        "Key": "enable_run_count",
+        "Label": "i18n:enable_run_count",
+        "DefaultValue": "true",
+        "Tooltip": "i18n:enable_run_count_tooltip",
+        "Style": {}
+      }
+    },
+    {
+      "Type": "checkbox",
+      "Value": {
+        "Key": "hide_result_omissions",
+        "Label": "i18n:hide_result_omissions",
+        "DefaultValue": "true",
+        "Tooltip": "i18n:hide_result_omissions_tooltip",
+        "Style": {}
+      }
     }
   ],
   "I18n": {
@@ -53,9 +133,48 @@
       "enter_folder": "Enter folder",
       "browse_containing_folder": "Browse folder",
       "open_containing_folder": "Open Containing Folder",
+      "open_with": "Open with...",
       "search_error": "Everything Search Error",
       "result_limit": "Max search results",
-      "result_limit_tooltip": "Maximum number of results returned for each search. Default is 30."
+      "result_limit_tooltip": "Maximum number of results returned for each search. Default is 30.",
+      "sort_order": "Sort order",
+      "sort_order_tooltip": "Sort order requested from Everything. Enabling Fast Sort in Everything for the chosen property improves performance.",
+      "sort_name_asc": "Name (Ascending)",
+      "sort_name_desc": "Name (Descending)",
+      "sort_path_asc": "Path (Ascending)",
+      "sort_path_desc": "Path (Descending)",
+      "sort_size_asc": "Size (Ascending)",
+      "sort_size_desc": "Size (Descending)",
+      "sort_extension_asc": "Extension (Ascending)",
+      "sort_extension_desc": "Extension (Descending)",
+      "sort_type_name_asc": "Type (Ascending)",
+      "sort_type_name_desc": "Type (Descending)",
+      "sort_date_created_asc": "Date Created (Ascending)",
+      "sort_date_created_desc": "Date Created (Descending)",
+      "sort_date_modified_asc": "Date Modified (Ascending)",
+      "sort_date_modified_desc": "Date Modified (Descending)",
+      "sort_attributes_asc": "Attributes (Ascending)",
+      "sort_attributes_desc": "Attributes (Descending)",
+      "sort_file_list_filename_asc": "File List Filename (Ascending)",
+      "sort_file_list_filename_desc": "File List Filename (Descending)",
+      "sort_run_count_asc": "Run Count (Ascending)",
+      "sort_run_count_desc": "Run Count (Descending)",
+      "sort_date_recently_changed_asc": "Date Recently Changed (Ascending)",
+      "sort_date_recently_changed_desc": "Date Recently Changed (Descending)",
+      "sort_date_accessed_asc": "Date Accessed (Ascending)",
+      "sort_date_accessed_desc": "Date Accessed (Descending)",
+      "sort_date_run_asc": "Date Run (Ascending)",
+      "sort_date_run_desc": "Date Run (Descending)",
+      "folder_order": "Folders & files order",
+      "folder_order_tooltip": "Choose whether folders appear before files, files appear before folders, or follow Everything's default/mixed ordering.",
+      "folder_order_default": "Default (Everything default)",
+      "folder_order_folders_first": "Folders before files",
+      "folder_order_files_first": "Files before folders",
+      "folder_order_mix": "Mix files and folders (Everything 1.5)",
+      "enable_run_count": "Enable Everything run count",
+      "enable_run_count_tooltip": "Use Everything's run count to boost frequently opened items and increment Everything's run count when opening a result.",
+      "hide_result_omissions": "Hide result omissions (Everything 1.5)",
+      "hide_result_omissions_tooltip": "Respect Everything 1.5's Result Omissions list and hide omitted files and folders."
     },
     "zh_CN": {
       "plugin_name": "Everything",
@@ -64,9 +183,48 @@
       "enter_folder": "进入文件夹",
       "browse_containing_folder": "浏览目录",
       "open_containing_folder": "打开所在文件夹",
+      "open_with": "打开方式...",
       "search_error": "Everything 搜索错误",
       "result_limit": "搜索结果数量上限",
-      "result_limit_tooltip": "每次搜索最多返回的结果数量，默认 30。"
+      "result_limit_tooltip": "每次搜索最多返回的结果数量，默认 30。",
+      "sort_order": "排序方式",
+      "sort_order_tooltip": "向 Everything 请求的排序方式。在 Everything 中为所选属性开启快速排序可提升性能。",
+      "sort_name_asc": "名称（升序）",
+      "sort_name_desc": "名称（降序）",
+      "sort_path_asc": "路径（升序）",
+      "sort_path_desc": "路径（降序）",
+      "sort_size_asc": "大小（升序）",
+      "sort_size_desc": "大小（降序）",
+      "sort_extension_asc": "扩展名（升序）",
+      "sort_extension_desc": "扩展名（降序）",
+      "sort_type_name_asc": "类型（升序）",
+      "sort_type_name_desc": "类型（降序）",
+      "sort_date_created_asc": "创建日期（升序）",
+      "sort_date_created_desc": "创建日期（降序）",
+      "sort_date_modified_asc": "修改日期（升序）",
+      "sort_date_modified_desc": "修改日期（降序）",
+      "sort_attributes_asc": "属性（升序）",
+      "sort_attributes_desc": "属性（降序）",
+      "sort_file_list_filename_asc": "文件列表名称（升序）",
+      "sort_file_list_filename_desc": "文件列表名称（降序）",
+      "sort_run_count_asc": "运行次数（升序）",
+      "sort_run_count_desc": "运行次数（降序）",
+      "sort_date_recently_changed_asc": "最近更改日期（升序）",
+      "sort_date_recently_changed_desc": "最近更改日期（降序）",
+      "sort_date_accessed_asc": "访问日期（升序）",
+      "sort_date_accessed_desc": "访问日期（降序）",
+      "sort_date_run_asc": "运行日期（升序）",
+      "sort_date_run_desc": "运行日期（降序）",
+      "folder_order": "文件夹与文件顺序",
+      "folder_order_tooltip": "选择文件夹优先于文件、文件优先于文件夹，或遵循 Everything 默认/混合排序。",
+      "folder_order_default": "默认（Everything 默认）",
+      "folder_order_folders_first": "文件夹在文件之前",
+      "folder_order_files_first": "文件在文件夹之前",
+      "folder_order_mix": "混合文件和文件夹（Everything 1.5）",
+      "enable_run_count": "启用 Everything 运行计数",
+      "enable_run_count_tooltip": "使用 Everything 的运行计数提升常用结果的排序，并在打开结果时递增运行计数。",
+      "hide_result_omissions": "隐藏被忽略的结果（Everything 1.5）",
+      "hide_result_omissions_tooltip": "遵循 Everything 1.5 的结果忽略列表，隐藏被忽略的文件和文件夹。"
     }
   }
 }
