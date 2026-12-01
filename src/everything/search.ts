@@ -1,7 +1,7 @@
 import path from "path"
-import { disposeSdk2, probeSdk2, searchWithSdk2 } from "./sdk2"
-import { disposeSdk3, probeSdk3, searchWithSdk3 } from "./sdk3"
-import { EverythingSearchResult, SearchWithSdk } from "./types"
+import { disposeSdk2, incrementRunCountWithSdk2, probeSdk2, searchWithSdk2 } from "./sdk2"
+import { disposeSdk3, incrementRunCountWithSdk3, probeSdk3, searchWithSdk3 } from "./sdk3"
+import { EverythingSearchOptions, EverythingSearchResult, SearchWithSdk } from "./types"
 
 export class EverythingUnavailableError extends Error {
   constructor(message: string) {
@@ -51,7 +51,7 @@ function formatTraceError(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
 }
 
-export async function searchEverything(search: string, limit: number, trace?: EverythingSearchTrace): Promise<EverythingSearchResult[]> {
+export async function searchEverything(search: string, limit: number, trace?: EverythingSearchTrace, options?: EverythingSearchOptions): Promise<EverythingSearchResult[]> {
   if (process.platform !== "win32" || process.arch !== "x64") {
     throw new EverythingUnavailableError("Everything search only supports Windows x64")
   }
@@ -63,10 +63,10 @@ export async function searchEverything(search: string, limit: number, trace?: Ev
     search,
     limit,
     {
-      searchWithSdk3: async (nextSearch: string, nextLimit: number) => {
+      searchWithSdk3: async (nextSearch: string, nextLimit: number, nextOptions?: EverythingSearchOptions) => {
         const startedAt = Date.now()
         try {
-          const results = await searchWithSdk3(nativeDirectory, nextSearch, nextLimit)
+          const results = await searchWithSdk3(nativeDirectory, nextSearch, nextLimit, nextOptions)
           addTrace(trace, `sdk3 search ok ${Date.now() - startedAt}ms results=${results.length}`)
           return results
         } catch (error) {
@@ -74,10 +74,10 @@ export async function searchEverything(search: string, limit: number, trace?: Ev
           throw error
         }
       },
-      searchWithSdk2: async (nextSearch: string, nextLimit: number) => {
+      searchWithSdk2: async (nextSearch: string, nextLimit: number, nextOptions?: EverythingSearchOptions) => {
         const startedAt = Date.now()
         try {
-          const results = await searchWithSdk2(nativeDirectory, nextSearch, nextLimit)
+          const results = await searchWithSdk2(nativeDirectory, nextSearch, nextLimit, nextOptions)
           addTrace(trace, `sdk2 search ok ${Date.now() - startedAt}ms results=${results.length}`)
           return results
         } catch (error) {
@@ -108,20 +108,21 @@ export async function searchEverything(search: string, limit: number, trace?: Ev
         }
       }
     },
-    trace
+    trace,
+    options
   )
 }
 
-export async function searchEverythingWithFallback(search: string, limit: number, deps: SearchEverythingDeps): Promise<EverythingSearchResult[]> {
+export async function searchEverythingWithFallback(search: string, limit: number, deps: SearchEverythingDeps, options?: EverythingSearchOptions): Promise<EverythingSearchResult[]> {
   try {
-    return await deps.searchWithSdk3(search, limit)
+    return await deps.searchWithSdk3(search, limit, options)
   } catch (error) {
     if (!(error instanceof EverythingUnavailableError)) {
       throw error
     }
   }
 
-  return deps.searchWithSdk2(search, limit)
+  return deps.searchWithSdk2(search, limit, options)
 }
 
 function createBackendUnavailableError(): EverythingUnavailableError {
@@ -158,14 +159,26 @@ export async function refreshEverythingBackend(deps: BackendProbeDeps, trace?: E
   }
 }
 
-function searchWithBackend(backend: Exclude<EverythingBackend, "unknown">, search: string, limit: number, deps: SearchEverythingDeps): Promise<EverythingSearchResult[]> {
+function searchWithBackend(
+  backend: Exclude<EverythingBackend, "unknown">,
+  search: string,
+  limit: number,
+  deps: SearchEverythingDeps,
+  options?: EverythingSearchOptions
+): Promise<EverythingSearchResult[]> {
   if (backend === "sdk3") {
-    return deps.searchWithSdk3(search, limit)
+    return deps.searchWithSdk3(search, limit, options)
   }
-  return deps.searchWithSdk2(search, limit)
+  return deps.searchWithSdk2(search, limit, options)
 }
 
-export async function searchEverythingWithBackendCache(search: string, limit: number, deps: SearchEverythingWithBackendDeps, trace?: EverythingSearchTrace): Promise<EverythingSearchResult[]> {
+export async function searchEverythingWithBackendCache(
+  search: string,
+  limit: number,
+  deps: SearchEverythingWithBackendDeps,
+  trace?: EverythingSearchTrace,
+  options?: EverythingSearchOptions
+): Promise<EverythingSearchResult[]> {
   let backend = preferredBackend
   if (backend === "unknown") {
     addTrace(trace, "backend cache miss")
@@ -184,7 +197,7 @@ export async function searchEverythingWithBackendCache(search: string, limit: nu
   }
 
   try {
-    return await searchWithBackend(backend, search, limit, deps)
+    return await searchWithBackend(backend, search, limit, deps, options)
   } catch (error) {
     if (!(error instanceof EverythingUnavailableError)) {
       throw error
@@ -203,8 +216,48 @@ export async function searchEverythingWithBackendCache(search: string, limit: nu
       trace.backend = refreshedBackend
     }
 
-    return searchWithBackend(refreshedBackend, search, limit, deps)
+    return searchWithBackend(refreshedBackend, search, limit, deps, options)
   }
+}
+
+interface IncrementRunCountDeps {
+  incrementWithSdk3: (targetPath: string) => Promise<void>
+  incrementWithSdk2: (targetPath: string) => Promise<void>
+}
+
+export async function incrementEverythingRunCountWithBackend(targetPath: string, deps: IncrementRunCountDeps): Promise<void> {
+  if (!targetPath) {
+    return
+  }
+
+  if (preferredBackend === "sdk3") {
+    await deps.incrementWithSdk3(targetPath)
+    return
+  }
+  if (preferredBackend === "sdk2") {
+    await deps.incrementWithSdk2(targetPath)
+    return
+  }
+
+  try {
+    await deps.incrementWithSdk3(targetPath)
+  } catch (error) {
+    if (!(error instanceof EverythingUnavailableError)) {
+      throw error
+    }
+    await deps.incrementWithSdk2(targetPath)
+  }
+}
+
+export async function incrementEverythingRunCount(targetPath: string): Promise<void> {
+  if (process.platform !== "win32" || process.arch !== "x64" || !nativeDirectory || !targetPath) {
+    return
+  }
+
+  await incrementEverythingRunCountWithBackend(targetPath, {
+    incrementWithSdk3: nextPath => incrementRunCountWithSdk3(nativeDirectory, nextPath),
+    incrementWithSdk2: nextPath => incrementRunCountWithSdk2(nativeDirectory, nextPath)
+  })
 }
 
 export function startEverythingBackendRefresh(): void {

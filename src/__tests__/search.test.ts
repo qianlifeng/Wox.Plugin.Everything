@@ -1,5 +1,6 @@
 import {
   EverythingUnavailableError,
+  incrementEverythingRunCountWithBackend,
   refreshEverythingBackend,
   resetEverythingSearchStateForTests,
   searchEverythingWithBackendCache,
@@ -23,7 +24,7 @@ describe("searchEverythingWithFallback", () => {
     })
 
     expect(results).toEqual(sdk3Results)
-    expect(sdk3).toHaveBeenCalledWith("file", 20)
+    expect(sdk3).toHaveBeenCalledWith("file", 20, undefined)
     expect(sdk2).not.toHaveBeenCalled()
   })
 
@@ -38,7 +39,7 @@ describe("searchEverythingWithFallback", () => {
     })
 
     expect(results).toEqual(sdk2Results)
-    expect(sdk2).toHaveBeenCalledWith("file", 20)
+    expect(sdk2).toHaveBeenCalledWith("file", 20, undefined)
   })
 
   test("does not fall back to sdk2 for sdk3 implementation errors", async () => {
@@ -87,16 +88,22 @@ describe("searchEverythingWithBackendCache", () => {
     const sdk3Search = jest.fn()
     const sdk2Search = jest.fn().mockResolvedValue(sdk2Results)
 
-    const results = await searchEverythingWithBackendCache("file", 20, {
-      searchWithSdk3: sdk3Search,
-      searchWithSdk2: sdk2Search,
-      probeSdk3: jest.fn().mockResolvedValue(false),
-      probeSdk2: jest.fn().mockResolvedValue(true)
-    })
+    const results = await searchEverythingWithBackendCache(
+      "file",
+      20,
+      {
+        searchWithSdk3: sdk3Search,
+        searchWithSdk2: sdk2Search,
+        probeSdk3: jest.fn().mockResolvedValue(false),
+        probeSdk2: jest.fn().mockResolvedValue(true)
+      },
+      undefined,
+      { sortOrder: "date_modified_desc", folderOrder: "files_first" }
+    )
 
     expect(results).toEqual(sdk2Results)
     expect(sdk3Search).not.toHaveBeenCalled()
-    expect(sdk2Search).toHaveBeenCalledWith("file", 20)
+    expect(sdk2Search).toHaveBeenCalledWith("file", 20, { sortOrder: "date_modified_desc", folderOrder: "files_first" })
   })
 
   test("re-probes and switches to sdk2 when cached sdk3 becomes unavailable", async () => {
@@ -114,6 +121,31 @@ describe("searchEverythingWithBackendCache", () => {
 
     expect(results).toEqual(sdk2Results)
     expect(sdk3Search).toHaveBeenCalledTimes(1)
-    expect(sdk2Search).toHaveBeenCalledWith("file", 20)
+    expect(sdk2Search).toHaveBeenCalledWith("file", 20, undefined)
+  })
+})
+
+describe("incrementEverythingRunCountWithBackend", () => {
+  test("routes to preferred backend and falls back from sdk3 to sdk2 when unknown", async () => {
+    const incSdk3 = jest.fn().mockResolvedValue(undefined)
+    const incSdk2 = jest.fn().mockResolvedValue(undefined)
+
+    setPreferredEverythingBackendForTests("sdk2")
+    await incrementEverythingRunCountWithBackend("C:\\Docs\\a.txt", {
+      incrementWithSdk3: incSdk3,
+      incrementWithSdk2: incSdk2
+    })
+    expect(incSdk2).toHaveBeenCalledWith("C:\\Docs\\a.txt")
+    expect(incSdk3).not.toHaveBeenCalled()
+
+    incSdk2.mockClear()
+    setPreferredEverythingBackendForTests("unknown")
+    incSdk3.mockRejectedValueOnce(new EverythingUnavailableError("sdk3 unavailable"))
+    await incrementEverythingRunCountWithBackend("C:\\Docs\\b.txt", {
+      incrementWithSdk3: incSdk3,
+      incrementWithSdk2: incSdk2
+    })
+    expect(incSdk3).toHaveBeenCalledWith("C:\\Docs\\b.txt")
+    expect(incSdk2).toHaveBeenCalledWith("C:\\Docs\\b.txt")
   })
 })

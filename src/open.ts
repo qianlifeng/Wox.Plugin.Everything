@@ -9,7 +9,7 @@ function quoteCmdArg(value: string): string {
   return `"${value.replace(/"/g, '""')}"`
 }
 
-function runWindowsCommand(command: string, args: string[], options: { windowsVerbatimArguments?: boolean } = {}): Promise<void> {
+function runWindowsCommand(command: string, args: string[], options: { windowsVerbatimArguments?: boolean; windowsHide?: boolean; detached?: boolean } = {}): Promise<void> {
   if (process.platform !== "win32") {
     return Promise.reject(new Error("Opening paths is only supported on Windows"))
   }
@@ -17,7 +17,8 @@ function runWindowsCommand(command: string, args: string[], options: { windowsVe
   return new Promise((resolve, reject) => {
     const child = spawn(command, args, {
       stdio: "ignore",
-      windowsHide: true,
+      detached: true,
+      windowsHide: false,
       ...options
     })
 
@@ -30,7 +31,7 @@ function runWindowsCommand(command: string, args: string[], options: { windowsVe
 }
 
 export function openPath(targetPath: string): Promise<void> {
-  return runWindowsCommand("cmd.exe", ["/C", "start", '""', quoteCmdArg(targetPath)], {
+  return runWindowsCommand("explorer.exe", [quoteCmdArg(targetPath)], {
     windowsVerbatimArguments: true
   })
 }
@@ -38,5 +39,15 @@ export function openPath(targetPath: string): Promise<void> {
 export async function openContainingFolder(targetPath: string): Promise<void> {
   await fs.stat(targetPath)
   const absolutePath = path.win32.resolve(targetPath)
-  return runWindowsCommand("powershell.exe", ["-Command", `Start-Process "explorer.exe" -ArgumentList "/select,${absolutePath}"`])
+  return runWindowsCommand("explorer.exe", [`/select,${quoteCmdArg(absolutePath)}`], {
+    windowsVerbatimArguments: true
+  })
+}
+
+export async function openWith(targetPath: string): Promise<void> {
+  await fs.stat(targetPath)
+  const absolutePath = path.win32.resolve(targetPath)
+  return runWindowsCommand("rundll32.exe", ["shell32.dll,OpenAs_RunDLL", absolutePath], {
+    windowsVerbatimArguments: true
+  })
 }

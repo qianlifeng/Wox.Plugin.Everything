@@ -1,5 +1,5 @@
 import { Context, Plugin, PluginInitParams, Query, Result, WoxImage } from "@wox-launcher/wox-plugin"
-import { createPlugin, folderBrowseQuery, parseResultLimit } from "../index"
+import { calculateResultScore, createPlugin, folderBrowseQuery, parseBooleanSetting, parseFolderOrder, parseResultLimit, parseSortOrder } from "../index"
 
 function createQuery(search: string): Query {
   return {
@@ -60,6 +60,50 @@ describe("parseResultLimit", () => {
   })
 })
 
+describe("parseSortOrder", () => {
+  test("parses valid sort orders and falls back to name_asc", () => {
+    expect(parseSortOrder("date_modified_desc")).toBe("date_modified_desc")
+    expect(parseSortOrder("size_asc")).toBe("size_asc")
+    expect(parseSortOrder("  run_count_desc  ")).toBe("run_count_desc")
+    expect(parseSortOrder("invalid")).toBe("name_asc")
+    expect(parseSortOrder("")).toBe("name_asc")
+    expect(parseSortOrder(undefined)).toBe("name_asc")
+  })
+})
+
+describe("parseFolderOrder", () => {
+  test("parses valid folder orders and falls back to default", () => {
+    expect(parseFolderOrder("folders_first")).toBe("folders_first")
+    expect(parseFolderOrder("files_first")).toBe("files_first")
+    expect(parseFolderOrder("mix")).toBe("mix")
+    expect(parseFolderOrder("default")).toBe("default")
+    expect(parseFolderOrder("invalid")).toBe("default")
+    expect(parseFolderOrder(undefined)).toBe("default")
+  })
+})
+
+describe("parseBooleanSetting", () => {
+  test("parses true/false strings and falls back to default", () => {
+    expect(parseBooleanSetting("true", false)).toBe(true)
+    expect(parseBooleanSetting("TRUE", false)).toBe(true)
+    expect(parseBooleanSetting("1", false)).toBe(true)
+    expect(parseBooleanSetting("false", true)).toBe(false)
+    expect(parseBooleanSetting("0", true)).toBe(false)
+    expect(parseBooleanSetting("", true)).toBe(true)
+    expect(parseBooleanSetting("invalid", false)).toBe(false)
+    expect(parseBooleanSetting(undefined, true)).toBe(true)
+  })
+})
+
+describe("calculateResultScore", () => {
+  test("boosts items with positive run counts when enabled unless sorting run_count_asc", () => {
+    expect(calculateResultScore(0, 10, 0, true, "name_asc")).toBe(10)
+    expect(calculateResultScore(5, 10, 2, true, "name_asc")).toBeGreaterThan(calculateResultScore(0, 10, 0, true, "name_asc"))
+    expect(calculateResultScore(5, 10, 2, false, "name_asc")).toBe(5)
+    expect(calculateResultScore(5, 10, 2, true, "run_count_asc")).toBe(5)
+  })
+})
+
 describe("Everything plugin", () => {
   test("disposes loaded libraries on unload", async () => {
     const startEverythingBackendRefresh = jest.fn()
@@ -112,12 +156,18 @@ describe("Everything plugin", () => {
     ])
     const openPath = jest.fn().mockResolvedValue(undefined)
     const openContainingFolder = jest.fn().mockResolvedValue(undefined)
-    const currentPlugin = createPlugin({ searchEverything, openPath, openContainingFolder })
+    const incrementEverythingRunCount = jest.fn().mockResolvedValue(undefined)
+    const currentPlugin = createPlugin({ searchEverything, openPath, openContainingFolder, incrementEverythingRunCount })
     const ctx = {} as Context
 
     const results = await queryResults(currentPlugin, ctx, "file")
 
-    expect(searchEverything).toHaveBeenCalledWith("file", 30, expect.objectContaining({ events: [] }))
+    expect(searchEverything).toHaveBeenCalledWith("file", 30, expect.objectContaining({ events: [] }), {
+      sortOrder: "name_asc",
+      folderOrder: "default",
+      enableRunCount: true,
+      hideResultOmissions: true
+    })
     expect(results).toHaveLength(3)
     expect(results[0]?.Title).toBe("file.txt")
     expect(results[0]?.SubTitle).toBe("C:\\Docs\\file.txt")
@@ -153,6 +203,7 @@ describe("Everything plugin", () => {
     })
 
     expect(openPath).toHaveBeenCalledWith("C:\\Docs\\file.txt")
+    expect(incrementEverythingRunCount).toHaveBeenCalledWith("C:\\Docs\\file.txt")
 
     const openContainingFolderAction = results[0]?.Actions?.find(action => action.Hotkey?.toLowerCase() === "ctrl+enter")
     if (!openContainingFolderAction || !("Action" in openContainingFolderAction)) {
@@ -167,6 +218,40 @@ describe("Everything plugin", () => {
 
     expect(openContainingFolderAction.Name).toBe("i18n:open_containing_folder")
     expect(openContainingFolder).toHaveBeenCalledWith("C:\\Docs\\file.txt")
+  })
+
+  test("exposes Open with action for files only", async () => {
+    const searchEverything = jest.fn().mockResolvedValue([
+      { path: "C:\\Docs\\file.txt", isDirectory: false },
+      { path: "C:\\Docs\\Folder", isDirectory: true }
+    ])
+    const openWith = jest.fn().mockResolvedValue(undefined)
+    const currentPlugin = createPlugin({
+      searchEverything,
+      openPath: jest.fn(),
+      openContainingFolder: jest.fn(),
+      openWith
+    })
+    const ctx = {} as Context
+
+    const results = await queryResults(currentPlugin, ctx, "docs")
+    const fileOpenWith = results[0]?.Actions?.find(action => action.Id === "open-with")
+    const folderOpenWith = results[1]?.Actions?.find(action => action.Id === "open-with")
+
+    expect(fileOpenWith?.Name).toBe("i18n:open_with")
+    expect(folderOpenWith).toBeUndefined()
+
+    if (!fileOpenWith || !("Action" in fileOpenWith)) {
+      throw new Error("expected open-with action")
+    }
+
+    await fileOpenWith.Action(ctx, {
+      ResultId: "1",
+      ResultActionId: "open-with",
+      ContextData: fileOpenWith.ContextData ?? {}
+    })
+
+    expect(openWith).toHaveBeenCalledWith("C:\\Docs\\file.txt")
   })
 
   test("shift+enter browses the folder or a file's parent inside the launcher", async () => {
@@ -210,7 +295,7 @@ describe("Everything plugin", () => {
     expect(browseInLauncher).toHaveBeenNthCalledWith(2, ctx, "C:\\Docs\\Folder\\")
   })
 
-  test("uses configured result limit from settings", async () => {
+  test("uses configured result limit, sort order, and folder order from settings", async () => {
     const searchEverything = jest.fn().mockResolvedValue([])
     let settingChanged: ((ctx: Context, key: string, value: string) => Promise<void>) | undefined
     const currentPlugin = createPlugin({
@@ -221,7 +306,24 @@ describe("Everything plugin", () => {
     })
     const ctx = {} as Context
     const api = createApi({
-      GetSetting: jest.fn().mockResolvedValue("100"),
+      GetSetting: jest.fn().mockImplementation(async (_ctx: Context, key: string) => {
+        if (key === "result_limit") {
+          return "100"
+        }
+        if (key === "sort_order") {
+          return "date_modified_desc"
+        }
+        if (key === "folder_order") {
+          return "files_first"
+        }
+        if (key === "enable_run_count") {
+          return "false"
+        }
+        if (key === "hide_result_omissions") {
+          return "false"
+        }
+        return ""
+      }),
       OnSettingChanged: jest.fn().mockImplementation(async (_ctx, callback) => {
         settingChanged = callback
       })
@@ -233,16 +335,30 @@ describe("Everything plugin", () => {
     } as unknown as PluginInitParams)
 
     await queryResults(currentPlugin, ctx, "readme")
-    expect(searchEverything).toHaveBeenCalledWith("readme", 100, expect.objectContaining({ events: [] }))
+    expect(searchEverything).toHaveBeenCalledWith("readme", 100, expect.objectContaining({ events: [] }), {
+      sortOrder: "date_modified_desc",
+      folderOrder: "files_first",
+      enableRunCount: false,
+      hideResultOmissions: false
+    })
 
     if (!settingChanged) {
       throw new Error("expected setting changed callback")
     }
     await settingChanged(ctx, "result_limit", "200")
+    await settingChanged(ctx, "sort_order", "size_desc")
+    await settingChanged(ctx, "folder_order", "folders_first")
+    await settingChanged(ctx, "enable_run_count", "true")
+    await settingChanged(ctx, "hide_result_omissions", "true")
     searchEverything.mockClear()
 
     await queryResults(currentPlugin, ctx, "readme")
-    expect(searchEverything).toHaveBeenCalledWith("readme", 200, expect.objectContaining({ events: [] }))
+    expect(searchEverything).toHaveBeenCalledWith("readme", 200, expect.objectContaining({ events: [] }), {
+      sortOrder: "size_desc",
+      folderOrder: "folders_first",
+      enableRunCount: true,
+      hideResultOmissions: true
+    })
   })
 
   test("logs diagnostics when Everything returns no results", async () => {
