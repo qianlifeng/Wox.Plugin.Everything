@@ -172,6 +172,10 @@ describe("Everything plugin", () => {
     expect(results[0]?.Title).toBe("file.txt")
     expect(results[0]?.SubTitle).toBe("C:\\Docs\\file.txt")
     expect(results[0]?.IdentityKey).toBe("C:\\Docs\\file.txt")
+    expect(results[0]?.Restore).toEqual({
+      Data: { path: "C:\\Docs\\file.txt" },
+      Dynamic: false
+    })
     expect(results[0]?.Score).toBeGreaterThan(results[1]?.Score ?? 0)
     expect(results[0]?.Icon).toEqual({
       ImageType: "emoji",
@@ -395,5 +399,73 @@ describe("Everything plugin", () => {
     expect(results).toHaveLength(1)
     expect(results[0]?.Title).toBe("i18n:search_error")
     expect(results[0]?.SubTitle).toContain("Everything unavailable")
+    expect(results[0]?.Restore).toBeUndefined()
+  })
+
+  test("restores existing files and folders, removes deleted paths, and throws on transient stat failures", async () => {
+    const statPath = jest.fn().mockImplementation(async (targetPath: string) => {
+      if (targetPath === "C:\\Docs\\photo.png") {
+        return { isDirectory: false }
+      }
+      if (targetPath === "C:\\Docs\\Folder") {
+        return { isDirectory: true }
+      }
+      if (targetPath === "C:\\Docs\\deleted.txt") {
+        throw Object.assign(new Error("ENOENT"), { code: "ENOENT" })
+      }
+      throw Object.assign(new Error("EACCES"), { code: "EACCES" })
+    })
+    const openPath = jest.fn().mockResolvedValue(undefined)
+    const currentPlugin = createPlugin({ statPath, openPath })
+    const ctx = {} as Context
+    const env = createQuery("").Env
+
+    const fileResult = await currentPlugin.restoreQueryResult?.(ctx, {
+      IdentityKey: "C:\\Docs\\photo.png",
+      Data: { path: "C:\\Docs\\photo.png" },
+      Title: "photo.png",
+      SubTitle: "C:\\Docs\\photo.png",
+      Icon: { ImageType: "absolute", ImageData: "C:\\Docs\\photo.png" },
+      Env: env
+    })
+    expect(fileResult?.Title).toBe("photo.png")
+    expect(fileResult?.IdentityKey).toBe("C:\\Docs\\photo.png")
+    expect(fileResult?.Icon).toEqual({ ImageType: "absolute", ImageData: "C:\\Docs\\photo.png" })
+    expect(fileResult?.Restore).toEqual({ Data: { path: "C:\\Docs\\photo.png" }, Dynamic: false })
+    expect(fileResult?.Actions?.some(action => action.Id === "open-with")).toBe(true)
+
+    const folderResult = await currentPlugin.restoreQueryResult?.(ctx, {
+      IdentityKey: "C:\\Docs\\Folder",
+      Data: { path: "C:\\Docs\\Folder" },
+      Title: "Folder",
+      SubTitle: "C:\\Docs\\Folder",
+      Icon: { ImageType: "emoji", ImageData: "📁" },
+      Env: env
+    })
+    expect(folderResult?.Title).toBe("Folder")
+    expect(folderResult?.Icon).toEqual({ ImageType: "emoji", ImageData: "📁" })
+    expect(folderResult?.Actions?.some(action => action.Id === "open-with")).toBe(false)
+
+    expect(
+      await currentPlugin.restoreQueryResult?.(ctx, {
+        IdentityKey: "C:\\Docs\\deleted.txt",
+        Data: { path: "C:\\Docs\\deleted.txt" },
+        Title: "",
+        SubTitle: "",
+        Icon: { ImageType: "emoji", ImageData: "📄" },
+        Env: env
+      })
+    ).toBeNull()
+
+    await expect(
+      currentPlugin.restoreQueryResult?.(ctx, {
+        IdentityKey: "C:\\Docs\\locked.txt",
+        Data: { path: "C:\\Docs\\locked.txt" },
+        Title: "",
+        SubTitle: "",
+        Icon: { ImageType: "emoji", ImageData: "📄" },
+        Env: env
+      })
+    ).rejects.toThrow("EACCES")
   })
 })

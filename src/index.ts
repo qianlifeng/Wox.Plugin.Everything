@@ -1,5 +1,6 @@
+import fs from "fs/promises"
 import path from "path"
-import { Context, Plugin, PluginInitParams, PublicAPI, Query, Result, WoxImage } from "@wox-launcher/wox-plugin"
+import { Context, Plugin, PluginInitParams, PublicAPI, Query, RestoreQueryResultRequest, Result, WoxImage } from "@wox-launcher/wox-plugin"
 import { configureEverythingSearch, disposeEverythingSearch, EverythingSearchTrace, incrementEverythingRunCount, searchEverything, startEverythingBackendRefresh } from "./everything/search"
 import {
   DEFAULT_ENABLE_RUN_COUNT,
@@ -36,6 +37,7 @@ interface PluginDeps {
   openContainingFolder: (targetPath: string) => Promise<void>
   openWith: (targetPath: string) => Promise<void>
   browseInLauncher: (ctx: Context, queryText: string) => Promise<void>
+  statPath: (targetPath: string) => Promise<{ isDirectory: boolean }>
   startEverythingBackendRefresh: () => void
   disposeEverythingSearch: () => void
 }
@@ -196,9 +198,86 @@ export function createPlugin(overrides: Partial<PluginDeps> = {}): Plugin {
         QueryText: queryText
       })
     },
+    statPath: async (targetPath: string) => {
+      const stats = await fs.stat(targetPath)
+      return { isDirectory: stats.isDirectory() }
+    },
     startEverythingBackendRefresh,
     disposeEverythingSearch,
     ...overrides
+  }
+
+  function buildSearchResult(entry: EverythingSearchResult, score: number): Result {
+    return {
+      Title: path.win32.basename(entry.path),
+      SubTitle: entry.path,
+      IdentityKey: entry.path,
+      Restore: {
+        Data: { path: entry.path },
+        Dynamic: false
+      },
+      Score: score,
+      Icon: createResultIcon(entry),
+      Actions: [
+        {
+          Id: "open",
+          Name: "i18n:open",
+          IsDefault: true,
+          ContextData: {
+            path: entry.path
+          },
+          Action: async (actionCtx: Context, actionContext) => {
+            const targetPath = actionContext.ContextData?.path || entry.path
+            await deps.openPath(targetPath)
+            if (enableRunCount) {
+              try {
+                await deps.incrementEverythingRunCount(targetPath)
+              } catch (error) {
+                const message = error instanceof Error ? error.message : String(error)
+                await api?.Log(actionCtx, "Warning", `Failed to increment Everything run count for ${targetPath}: ${message}`)
+              }
+            }
+          }
+        },
+        {
+          Id: "browse-in-launcher",
+          Name: entry.isDirectory ? "i18n:enter_folder" : "i18n:browse_containing_folder",
+          Hotkey: "shift+enter",
+          PreventHideAfterAction: true,
+          ContextData: {
+            path: entry.path
+          },
+          Action: async (actionCtx: Context, actionContext) => {
+            await deps.browseInLauncher(actionCtx, folderBrowseQuery(String(actionContext.ContextData?.path ?? entry.path), entry.isDirectory))
+          }
+        },
+        {
+          Id: "open-containing-folder",
+          Name: "i18n:open_containing_folder",
+          Hotkey: "ctrl+enter",
+          ContextData: {
+            path: entry.path
+          },
+          Action: async (_actionCtx: Context, actionContext) => {
+            await deps.openContainingFolder(actionContext.ContextData?.path || entry.path)
+          }
+        },
+        ...(!entry.isDirectory
+          ? [
+              {
+                Id: "open-with",
+                Name: "i18n:open_with",
+                ContextData: {
+                  path: entry.path
+                },
+                Action: async (_actionCtx: Context, actionContext: { ContextData?: Record<string, string> }) => {
+                  await deps.openWith(actionContext.ContextData?.path || entry.path)
+                }
+              }
+            ]
+          : [])
+      ]
+    }
   }
 
   return {
@@ -290,75 +369,7 @@ export function createPlugin(overrides: Partial<PluginDeps> = {}): Plugin {
         if (elapsedMs >= SLOW_QUERY_LOG_MS || entries.length === 0) {
           await logQueryDiagnostics(api, ctx, query, elapsedMs, entries.length, trace)
         }
-        return entries.map((entry: EverythingSearchResult, index: number) => ({
-          Title: path.win32.basename(entry.path),
-          SubTitle: entry.path,
-          IdentityKey: entry.path,
-          Score: calculateResultScore(index, entries.length, entry.runCount, enableRunCount, sortOrder),
-          Icon: createResultIcon(entry),
-          ContextData: {
-            path: entry.path
-          },
-          Actions: [
-            {
-              Id: "open",
-              Name: "i18n:open",
-              IsDefault: true,
-              ContextData: {
-                path: entry.path
-              },
-              Action: async (actionCtx: Context, actionContext) => {
-                const targetPath = actionContext.ContextData.path
-                await deps.openPath(targetPath)
-                if (enableRunCount) {
-                  try {
-                    await deps.incrementEverythingRunCount(targetPath)
-                  } catch (error) {
-                    const message = error instanceof Error ? error.message : String(error)
-                    await api?.Log(actionCtx, "Warning", `Failed to increment Everything run count for ${targetPath}: ${message}`)
-                  }
-                }
-              }
-            },
-            {
-              Id: "browse-in-launcher",
-              Name: entry.isDirectory ? "i18n:enter_folder" : "i18n:browse_containing_folder",
-              Hotkey: "shift+enter",
-              PreventHideAfterAction: true,
-              ContextData: {
-                path: entry.path
-              },
-              Action: async (actionCtx: Context, actionContext) => {
-                await deps.browseInLauncher(actionCtx, folderBrowseQuery(String(actionContext.ContextData.path ?? ""), entry.isDirectory))
-              }
-            },
-            {
-              Id: "open-containing-folder",
-              Name: "i18n:open_containing_folder",
-              Hotkey: "ctrl+enter",
-              ContextData: {
-                path: entry.path
-              },
-              Action: async (_actionCtx: Context, actionContext) => {
-                await deps.openContainingFolder(actionContext.ContextData.path)
-              }
-            },
-            ...(!entry.isDirectory
-              ? [
-                  {
-                    Id: "open-with",
-                    Name: "i18n:open_with",
-                    ContextData: {
-                      path: entry.path
-                    },
-                    Action: async (_actionCtx: Context, actionContext: { ContextData: Record<string, string> }) => {
-                      await deps.openWith(actionContext.ContextData.path)
-                    }
-                  }
-                ]
-              : [])
-          ]
-        }))
+        return entries.map((entry: EverythingSearchResult, index: number) => buildSearchResult(entry, calculateResultScore(index, entries.length, entry.runCount, enableRunCount, sortOrder)))
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error)
         const elapsedMs = Date.now() - startedAt
@@ -367,6 +378,24 @@ export function createPlugin(overrides: Partial<PluginDeps> = {}): Plugin {
           await api.Log(ctx, "Error", message)
         }
         return [createErrorResult(message)]
+      }
+    },
+
+    restoreQueryResult: async (_ctx: Context, request: RestoreQueryResultRequest): Promise<Result | null> => {
+      const targetPath = String(request.Data?.path || request.IdentityKey || "").trim()
+      if (!targetPath) {
+        return null
+      }
+
+      try {
+        const info = await deps.statPath(targetPath)
+        return buildSearchResult({ path: targetPath, isDirectory: info.isDirectory }, 1)
+      } catch (error) {
+        const code = (error as NodeJS.ErrnoException | null)?.code
+        if (code === "ENOENT" || code === "ENOTDIR") {
+          return null
+        }
+        throw error
       }
     }
   }
