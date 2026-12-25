@@ -1,3 +1,4 @@
+import { actionIcons } from "./actionIcons"
 import fs from "fs/promises"
 import path from "path"
 import { Context, Plugin, PluginInitParams, PublicAPI, Query, RestoreQueryResultRequest, Result, WoxImage } from "@wox-launcher/wox-plugin"
@@ -222,6 +223,7 @@ export function createPlugin(overrides: Partial<PluginDeps> = {}): Plugin {
         {
           Id: "open",
           Name: "i18n:open",
+          Icon: actionIcons.open,
           IsDefault: true,
           ContextData: {
             path: entry.path
@@ -242,6 +244,7 @@ export function createPlugin(overrides: Partial<PluginDeps> = {}): Plugin {
         {
           Id: "browse-in-launcher",
           Name: entry.isDirectory ? "i18n:enter_folder" : "i18n:browse_containing_folder",
+          Icon: actionIcons.browse,
           Hotkey: "shift+enter",
           PreventHideAfterAction: true,
           ContextData: {
@@ -254,6 +257,7 @@ export function createPlugin(overrides: Partial<PluginDeps> = {}): Plugin {
         {
           Id: "open-containing-folder",
           Name: "i18n:open_containing_folder",
+          Icon: actionIcons.openContainingFolder,
           Hotkey: "ctrl+enter",
           ContextData: {
             path: entry.path
@@ -267,6 +271,7 @@ export function createPlugin(overrides: Partial<PluginDeps> = {}): Plugin {
               {
                 Id: "open-with",
                 Name: "i18n:open_with",
+                Icon: actionIcons.apps,
                 ContextData: {
                   path: entry.path
                 },
