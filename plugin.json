@@ -9,7 +9,7 @@
   "Runtime": "nodejs",
   "Website": "https://github.com/qianlifeng/Wox.Plugin.Everything",
   "Entry": "index.js",
-  "Icon": "relative:images/app.png",
+  "Icon": "relative:images/app.svg",
   "Features": [],
   "SupportedOS": ["Windows"],
   "SettingDefinitions": [

@@ -113,7 +113,7 @@ function createErrorResult(message: string): Result {
     SubTitle: message,
     Icon: {
       ImageType: "relative",
-      ImageData: "images/app.png"
+      ImageData: "images/app.svg"
     },
     Actions: []
   }
